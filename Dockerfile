@@ -34,9 +34,12 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 ENV PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
 RUN mkdir -p /root/.cache/ms-playwright
 RUN python -m patchright install --with-deps chromium
 
 COPY . .
 
-CMD ["xvfb-run", "-a", "--server-args=-screen 0 1366x900x24", "python", "main.py"]
+CMD ["xvfb-run", "-a", "--server-args=-screen 0 1366x900x24", "python", "-u", "main.py"]
