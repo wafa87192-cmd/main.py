@@ -1,0 +1,4 @@
+patchright
+requests
+beautifulsoup4
+faker
