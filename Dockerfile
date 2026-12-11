@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpango-1.0-0 \
     libcairo2 \
     xvfb \
+    xauth \
     x11-utils \
     fonts-liberation \
     fonts-noto-color-emoji \
