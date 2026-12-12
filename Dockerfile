@@ -36,7 +36,7 @@ ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
 RUN mkdir -p /root/.cache/ms-playwright
-RUN python -m patchright install --with-deps chromium
+RUN python -m patchright install --with-deps --no-shell chromium
 
 COPY . .
 
