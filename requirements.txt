@@ -1,4 +1,2 @@
-patchright
+curl_cffi
 requests
-beautifulsoup4
-faker
