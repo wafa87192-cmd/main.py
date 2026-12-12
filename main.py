@@ -198,8 +198,19 @@ async def check_givebutter(card_input):
         finally:
             await browser.close()
 
+async def main():
+    # البطاقتين اللي انت عايزهم
+    cards = [
+        "4194997006354661|12|26|176",
+        "4141700004947146|03|2027|689"
+    ]
+    
+    for card in cards:
+        print(f"\n{'='*60}")
+        print(f"[*] Checking: {card}")
+        print(f"{'='*60}")
+        result = await check_givebutter(card)
+        print(f"[+] Result: {result}")
+
 if __name__ == "__main__":
-    card = input("Card (cc|mm|yy|cvv): ").strip()
-    print(f"[*] Checking: {card}")
-    result = asyncio.run(check_givebutter(card))
-    print(f"\n[+] Result: {result}")
+    asyncio.run(main())
