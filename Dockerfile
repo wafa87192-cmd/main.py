@@ -1,7 +1,5 @@
-# استخدام صورة بايثون رسمية
 FROM python:3.11-slim
 
-# تثبيت المكتبات الأساسية اللي المتصفح محتاجها عشان يشتغل على لينكس
 RUN apt-get update && apt-get install -y \
     libatomic1 \
     libnss3 \
@@ -21,18 +19,9 @@ RUN apt-get update && apt-get install -y \
     libcairo2 \
     && rm -rf /var/lib/apt/lists/*
 
-# تحديد مجلد العمل
 WORKDIR /app
-
-# نسخ ملف المتطلبات وتثبيتها
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-
-# تثبيت متصفح Chromium الخاص بـ Playwright
 RUN playwright install chromium
-
-# نسخ باقي ملفات المشروع
 COPY . .
-
-# تشغيل البوت
 CMD ["python", "main.py"]
