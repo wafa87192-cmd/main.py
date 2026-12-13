@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-# تثبيت المكتبات الأساسية اللي Chromium محتاجها عشان يشتغل على لينكس
+# تثبيت المكتبات الأساسية اللي Chromium و xvfb محتاجينها
 RUN apt-get update && apt-get install -y \
     libatomic1 \
     libnss3 \
@@ -18,6 +18,10 @@ RUN apt-get update && apt-get install -y \
     libasound2 \
     libpango-1.0-0 \
     libcairo2 \
+    libxshmfence1 \
+    libx11-xcb1 \
+    xvfb \
+    xauth \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -25,9 +29,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# تثبيت متصفح Chromium الخاص بـ Playwright
 RUN playwright install chromium
 
 COPY . .
 
-CMD ["python", "main.py"]
+# تشغيل البوت عبر xvfb-run عشان المتصفح يبقى مرئي (يخلي Cloudflare Turnstile يشتغل)
+CMD ["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", "python", "main.py"]
