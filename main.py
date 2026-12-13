@@ -2,10 +2,10 @@ import asyncio
 import json
 import random
 import sys
+import uuid
 from playwright.async_api import async_playwright
 
 sys.stdout.reconfigure(line_buffering=True)
-
 
 async def check_givebutter(card_input):
     parts = card_input.replace("/", "|").split("|")
@@ -28,105 +28,127 @@ async def check_givebutter(card_input):
             is_mobile=True,
             has_touch=True
         )
-
         await ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined});")
-
         page = await ctx.new_page()
 
         response_data = {"status": None, "body": None}
+        response_event = asyncio.Event()
 
         async def handle_response(response):
             if "campaign-api/flow/donate" in response.url and response.request.method == "POST":
                 response_data["status"] = response.status
                 try:
                     response_data["body"] = await response.text()
-                except Exception:
+                except:
                     pass
+                response_event.set()
 
         page.on("response", handle_response)
 
         try:
             print("[*] Opening Givebutter page...", flush=True)
             await page.goto("https://givebutter.com/embed/c/mfspdx", wait_until="networkidle", timeout=60000)
-            await page.wait_for_timeout(6000)
 
             target_frame = None
-            for _ in range(30):
+            for _ in range(40):
                 for f in page.frames:
-                    if "givebutter.com" in (f.url or ""):
+                    if "givebutter.com" in (f.url or "") and "embed" in (f.url or ""):
                         target_frame = f
                         break
                 if target_frame:
                     break
-                await page.wait_for_timeout(1000)
+                await page.wait_for_timeout(500)
 
             if not target_frame:
                 return {"status": "ERROR", "message": "Givebutter iframe not found"}
 
-            print("[+] Found Givebutter iframe", flush=True)
+            print("[+] Givebutter iframe loaded", flush=True)
+            await page.wait_for_timeout(3000)
 
+            # ============================================================
+            # الخطوة 1: المبلغ
+            # ============================================================
+            print("[*] Step 1: Setting amount to 1...", flush=True)
             try:
-                amt = target_frame.locator('input[name="amount"], input[placeholder*="amount" i], input[placeholder*="0.00" i]').first
-                if await amt.count() > 0:
-                    await amt.click()
-                    await amt.fill("1")
-                    await page.wait_for_timeout(1000)
-                    print("[+] Amount filled", flush=True)
+                amount_input = target_frame.locator('input#amountOtherInput').first
+                if await amount_input.count() > 0:
+                    await amount_input.click()
+                    await amount_input.fill("")
+                    await amount_input.type("1", delay=50)
+                    print("[+] Amount set to 1", flush=True)
+                else:
+                    return {"status": "ERROR", "message": "amountOtherInput not found"}
             except Exception as e:
-                print(f"[!] Amount fill error: {e}", flush=True)
+                return {"status": "ERROR", "message": f"Amount error: {e}"}
 
-            for btn_text in ["Continue", "Next", "Donate"]:
-                try:
-                    btn = target_frame.locator(f'button:has-text("{btn_text}")').first
-                    if await btn.count() > 0 and await btn.is_visible():
-                        await btn.click(timeout=5000)
-                        await page.wait_for_timeout(2000)
-                        print(f"[+] Clicked {btn_text}", flush=True)
-                        break
-                except Exception:
-                    pass
+            await page.wait_for_timeout(1000)
 
+            # الضغط على Continue للانتقال للخطوة 2
+            print("[*] Clicking Continue to go to Step 2...", flush=True)
+            try:
+                btn = target_frame.locator('button[type="submit"]:has-text("Continue")').first
+                if await btn.count() > 0 and await btn.is_visible():
+                    await btn.click(timeout=5000)
+                    print("[+] Continue (Step 1) clicked", flush=True)
+                    await page.wait_for_timeout(3000)
+            except Exception as e:
+                print(f"[!] Continue Step 1 error: {e}", flush=True)
+
+            # ============================================================
+            # الخطوة 2: البيانات الإضافية
+            # ============================================================
+            print("[*] Step 2: Filling personal info...", flush=True)
+            await page.wait_for_timeout(2000)
+
+            # ملء الحقول
             for field, value in [
-                ('input[name="first_name"], input[name="firstName"]', "Wafa"),
-                ('input[name="last_name"], input[name="lastName"]', "Bro"),
-                ('input[name="email"], input[type="email"]', f"wafa{random.randint(1000, 9999)}@gmail.com"),
-                ('input[name="address_1"], input[name="address1"]', "W232N2950 Roundy Cir E"),
+                ('input[name="first_name"]', "Wafa"),
+                ('input[name="last_name"]', "Bro"),
+                ('input[name="email"]', f"wafa{random.randint(1000, 9999)}@gmail.com"),
+                ('input[name="address_1"]', "W232N2950 Roundy Cir E"),
                 ('input[name="city"]', "Pewaukee"),
-                ('input[name="zipcode"], input[name="zip"]', "53072"),
+                ('input[name="zipcode"]', "53072"),
             ]:
                 try:
                     el = target_frame.locator(field).first
-                    if await el.count() > 0:
+                    if await el.count() > 0 and await el.is_visible():
                         await el.click()
                         await el.fill("")
                         await el.type(value, delay=30)
-                except Exception:
-                    pass
+                        print(f"[+] Filled {field}", flush=True)
+                except Exception as e:
+                    print(f"[!] Fill {field} error: {e}", flush=True)
 
+            # الولاية
             try:
                 state_sel = target_frame.locator('select[name="state"]').first
                 if await state_sel.count() > 0:
                     await state_sel.select_option("WI")
+                    print("[+] Selected state WI", flush=True)
             except Exception:
                 pass
 
-            await page.wait_for_timeout(1500)
+            await page.wait_for_timeout(1000)
 
-            for btn_text in ["Continue", "Next", "Pay", "Donate"]:
-                try:
-                    btn = target_frame.locator(f'button:has-text("{btn_text}")').first
-                    if await btn.count() > 0 and await btn.is_visible():
-                        await btn.click(timeout=5000)
-                        await page.wait_for_timeout(3000)
-                        print(f"[+] Clicked {btn_text} after info", flush=True)
-                        break
-                except Exception:
-                    pass
+            # الضغط على Continue للانتقال للخطوة 3
+            print("[*] Clicking Continue to go to Step 3...", flush=True)
+            try:
+                btn = target_frame.locator('button[type="submit"]:has-text("Continue")').first
+                if await btn.count() > 0 and await btn.is_visible():
+                    await btn.click(timeout=5000)
+                    print("[+] Continue (Step 2) clicked", flush=True)
+                    await page.wait_for_timeout(3000)
+            except Exception as e:
+                print(f"[!] Continue Step 2 error: {e}", flush=True)
 
+            # ============================================================
+            # الخطوة 3: الكارت (Stripe iframe)
+            # ============================================================
+            print("[*] Step 3: Looking for Stripe iframe...", flush=True)
             card_frame = None
             for _ in range(30):
                 for f in page.frames:
-                    if "js.stripe.com" in (f.url or "") or "elements" in (f.url or ""):
+                    if "js.stripe.com" in (f.url or "") and "elements-inner-payment" in (f.url or ""):
                         card_frame = f
                         break
                 if card_frame:
@@ -136,10 +158,11 @@ async def check_givebutter(card_input):
             if not card_frame:
                 return {"status": "ERROR", "message": "Stripe iframe not found"}
 
-            print("[+] Found Stripe iframe", flush=True)
+            print("[+] Stripe iframe loaded", flush=True)
+            await page.wait_for_timeout(2000)
 
-            async def type_card(field_selectors, value):
-                for sel in field_selectors:
+            async def type_card(selectors, value):
+                for sel in selectors:
                     try:
                         loc = card_frame.locator(sel).first
                         if await loc.count() > 0:
@@ -159,28 +182,28 @@ async def check_givebutter(card_input):
 
             await page.wait_for_timeout(2000)
 
-            print("[*] Clicking final Donate...", flush=True)
-            for btn_text in ["Donate", "Pay", "Submit", "Give"]:
+            # الضغط على Pay/Donate النهائي
+            print("[*] Clicking Pay button...", flush=True)
+            for btn_text in ["Pay", "Donate", "Give", "Submit"]:
                 try:
                     btn = target_frame.locator(f'button:has-text("{btn_text}")').last
                     if await btn.count() > 0 and await btn.is_visible():
                         await btn.click(timeout=5000)
-                        print(f"[+] Final {btn_text} clicked", flush=True)
+                        print(f"[+] {btn_text} clicked", flush=True)
                         break
                 except Exception:
                     pass
 
+            # ============================================================
+            # استنى الـ Response
+            # ============================================================
             print("[*] Waiting for response...", flush=True)
-            for _ in range(60):
-                await page.wait_for_timeout(1000)
-                if response_data["body"]:
-                    break
+            try:
+                await asyncio.wait_for(response_event.wait(), timeout=60)
+            except asyncio.TimeoutError:
+                return {"status": "ERROR", "message": "Response timeout"}
 
-            if not response_data["body"]:
-                return {"status": "ERROR", "message": "No response from server (timeout)"}
-
-            print(f"[+] Response Status: {response_data['status']}", flush=True)
-            print(f"[+] Response Body: {response_data['body'][:300]}", flush=True)
+            print(f"[+] Response: {response_data['body'][:300]}", flush=True)
 
             try:
                 res_json = json.loads(response_data["body"])
