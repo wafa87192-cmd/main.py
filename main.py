@@ -40,21 +40,16 @@ async def check_givebutter(card_input):
 
             print(f"[+] CSRF: {csrf[:15]}...")
 
-            # 2. إنشاء Session جديدة (Initialize)
+            # 2. إنشاء Session جديدة (Initialize) - GET
             init_headers = {
                 "Accept": "application/json",
                 "Origin": "https://givebutter.com",
                 "Referer": EMBED_URL,
                 "x-csrf-token": csrf
             }
-            init_payload = {
-                "campaign_id": CAMPAIGN_ID,
-                "embedded": "true",
-                "attribution_data": "gb.element.id=gVkO0p&gb.element.platform=squarespace"
-            }
             
-            print("[*] Initializing session...")
-            init_r = await session.post(INIT_URL, json=init_payload, headers=init_headers)
+            print("[*] Initializing session (GET)...")
+            init_r = await session.get(INIT_URL, headers=init_headers)
             print(f"[+] Init Status: {init_r.status_code}")
             print(f"[+] Init Response: {init_r.text[:300]}")
 
@@ -65,10 +60,13 @@ async def check_givebutter(card_input):
             
             # استخراج session_id من الرد
             session_id = None
-            if "session" in init_json and "id" in init_json["session"]:
-                session_id = init_json["session"]["id"]
-            elif "id" in init_json:
-                session_id = init_json["id"]
+            if isinstance(init_json, dict):
+                if "session" in init_json and isinstance(init_json["session"], dict):
+                    session_id = init_json["session"].get("id")
+                elif "id" in init_json:
+                    session_id = init_json["id"]
+                elif "session_id" in init_json:
+                    session_id = init_json["session_id"]
             
             if not session_id:
                 return {"status": "ERROR", "message": f"No session_id in init response: {init_r.text[:200]}"}
