@@ -1,2 +1,2 @@
-playwright 
+curl_cffi
 requests
